@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+/*
+  Help desk tokens — drawn from the carbonless service ticket:
+  white top copy, canary and pink carbon copies, ballpoint ink.
+*/
+@theme {
+  --font-sans: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+
+  --color-paper: #f4f5f1;
+  --color-sheet: #ffffff;
+  --color-ink: #1a1c26;
+  --color-muted: #585e6e;
+  --color-rule: #cdd0d6;
+  --color-pen: #1d2f9c;
+  --color-pen-dark: #14216f;
+  --color-canary: #f7e8a4;
+  --color-pink: #f5d3da;
+
+  --animate-draw: draw 0.9s cubic-bezier(0.65, 0, 0.35, 1) 0.15s both;
+
+  @keyframes draw {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+}
+
+/*
+  Dark mode is the carbon sheet beneath the top copy: blue-black wax, with the
+  pen showing as a pale line scratched through it. The canary and pink copies
+  stay, dimmed as if in low light. pen-dark is the hover step, so here it gets
+  lighter. Keep in step with the Clerk colors in src/auth/ClerkWithRouter.tsx.
+*/
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-paper: #141831;
+  --color-sheet: #1e2345;
+  --color-ink: #eeeee6;
+  --color-muted: #a9afca;
+  --color-rule: #3b4168;
+  --color-pen: #aab8ff;
+  --color-pen-dark: #cfd7ff;
+  --color-canary: #5a480c;
+  --color-pink: #4b2235;
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+  }
+  ::selection {
+    background: var(--color-canary);
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-pen);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+}
+
+/* Keyboard key / command chip used for inline code in articles */
+@utility key {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  padding: 0.05em 0.4em 0.1em;
+  border: 1px solid var(--color-rule);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--color-sheet);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
