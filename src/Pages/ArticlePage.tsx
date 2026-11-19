@@ -1,11 +1,42 @@
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Markdown from '../components/Markdown'
-import { useArticles } from '../data/articles'
+import { useArticles, type Article } from '../data/articles'
 import { formatDate } from '../data/format'
+import { getArticle, toArticle } from '../Utlis/api'
+
+/** Look the article up on the API server (by slug, or by id for rows without one) when it isn't a local article. */
+function useServerArticle(id: string | undefined, enabled: boolean) {
+  const [state, setState] = useState<{ id?: string; article: Article | null; done: boolean }>({ article: null, done: false })
+
+  useEffect(() => {
+    if (!enabled || !id) return
+    const controller = new AbortController()
+    getArticle(id, controller.signal)
+      .then((s) => setState({ id, article: s ? toArticle(s) : null, done: true }))
+      .catch((e) => {
+        if ((e as Error).name !== 'AbortError') setState({ id, article: null, done: true })
+      })
+    return () => controller.abort()
+  }, [id, enabled])
+
+  const current = state.id === id
+  return { article: current ? state.article : null, loading: enabled && !(current && state.done) }
+}
 
 export default function ArticlePage() {
   const { slug } = useParams()
-  const article = useArticles().find((a) => a.slug === slug)
+  const local = useArticles().find((a) => a.slug === slug)
+  const remote = useServerArticle(slug, !local)
+  const article = local ?? remote.article
+
+  if (!article && remote.loading) {
+    return (
+      <main className="mx-auto w-full max-w-3xl flex-1 px-6 pt-16">
+        <p className="text-lg text-muted" role="status">Loading article…</p>
+      </main>
+    )
+  }
 
   if (!article) {
     return (

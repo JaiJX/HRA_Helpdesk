@@ -1,6 +1,7 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { addArticle, deleteArticle, useArticles } from '../data/articles'
+import type { Article } from '../data/articles'
+import { createArticle, deleteArticle, searchArticles, toArticle } from '../Utlis/api'
 import { inlineText, mdToJson } from '../Utlis/jsonconverter'
 
 const inputClass =
@@ -27,11 +28,29 @@ function draftFromMarkdown(fileName: string, md: string): Omit<Draft, 'category'
 }
 
 export default function AdminPage() {
-  const articles = useArticles()
+  const [articles, setArticles] = useState<Article[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [published, setPublished] = useState<Article | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft>(emptyDraft)
   const [fileName, setFileName] = useState<string | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+
+  // Load every article from the database.
+  useEffect(() => {
+    const controller = new AbortController()
+    searchArticles('', controller.signal)
+      .then((rows) => setArticles(rows.map(toArticle)))
+      .catch((e: Error) => {
+        if (e.name !== 'AbortError') setLoadError(`Couldn't load articles from the server (${e.message}). Is \`npm run server\` running?`)
+      })
+      .finally(() => setLoading(false))
+    return () => controller.abort()
+  }, [])
 
   const set = (field: keyof Draft) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setDraft((d) => ({ ...d, [field]: e.target.value }))
@@ -54,16 +73,44 @@ export default function AdminPage() {
     setFileName(file.name)
   }
 
-  function onSubmit(e: FormEvent<HTMLFormElement>) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    addArticle({
-      title: draft.title.trim(),
-      category: draft.category.trim(),
-      summary: draft.summary.trim(),
-      body: draft.body.trim(),
-    })
-    setDraft(emptyDraft)
-    setFileName(null)
+    setSaving(true)
+    setSaveError(null)
+    setPublished(null)
+    try {
+      const saved = toArticle(
+        await createArticle({
+          title: draft.title.trim(),
+          category: draft.category.trim(),
+          summary: draft.summary.trim(),
+          body: draft.body.trim(),
+        }),
+      )
+      setArticles((list) => [saved, ...list])
+      setPublished(saved)
+      setDraft(emptyDraft)
+      setFileName(null)
+    } catch (err) {
+      // Keep the draft so nothing typed is lost.
+      setSaveError(`Couldn't publish (${(err as Error).message}). Your draft is still here; try again.`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function onDelete(a: Article) {
+    if (!confirm(`Delete "${a.title}"?`)) return
+    setDeletingId(a.id)
+    try {
+      await deleteArticle(a.id)
+      setArticles((list) => list.filter((x) => x.id !== a.id))
+      if (published?.id === a.id) setPublished(null)
+    } catch (err) {
+      alert(`Couldn't delete "${a.title}" (${(err as Error).message}).`)
+    } finally {
+      setDeletingId(null)
+    }
   }
 
   const q = query.trim().toLowerCase()
@@ -106,8 +153,12 @@ export default function AdminPage() {
             <textarea value={draft.body} onChange={set('body')} required rows={10} className={`${inputClass} font-mono`} />
           </label>
           <div className="mt-6 flex items-center gap-3">
-            <button type="submit" className="rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-paper transition-colors hover:bg-pen">
-              Publish
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-paper transition-colors hover:bg-pen disabled:cursor-wait disabled:opacity-60"
+            >
+              {saving ? 'Publishing…' : 'Publish'}
             </button>
             {(fileName || draft.title || draft.body) && (
               <button
@@ -119,6 +170,14 @@ export default function AdminPage() {
               </button>
             )}
           </div>
+          {saveError && <p role="alert" className="mt-3 text-sm font-bold text-pen">{saveError}</p>}
+          {published && (
+            <p role="status" className="mt-3 rounded-md bg-canary/60 px-3 py-2 text-sm">
+              Published{' '}
+              <Link to={`/articles/${published.slug}`} className="font-bold underline">{published.title}</Link>
+              {' '}with ID <code className="font-mono text-xs">{published.id}</code>
+            </p>
+          )}
         </form>
 
         <section>
@@ -135,7 +194,12 @@ export default function AdminPage() {
               />
             )}
           </div>
-          {visible.length === 0 ? (
+          {loadError && (
+            <p role="alert" className="mt-4 rounded-md border border-dashed border-ink/40 bg-canary/60 px-4 py-3 text-sm">{loadError}</p>
+          )}
+          {loading ? (
+            <p role="status" className="mt-4 text-sm text-muted">Loading articles…</p>
+          ) : visible.length === 0 ? (
             <p className="mt-4 rounded-md border border-dashed border-rule bg-sheet px-6 py-10 text-center text-sm text-muted">
               {articles.length === 0 ? 'No articles yet.' : 'No articles match that filter.'}
             </p>
@@ -152,12 +216,14 @@ export default function AdminPage() {
                       {', '}
                       {new Date(a.updatedAt).toLocaleDateString()}
                     </p>
+                    <p className="mt-0.5 truncate font-mono text-[0.7rem] text-muted" title="Database ID">{a.id}</p>
                   </div>
                   <button
-                    onClick={() => confirm(`Delete "${a.title}"?`) && deleteArticle(a.id)}
-                    className="shrink-0 text-xs font-bold text-pen hover:underline"
+                    onClick={() => onDelete(a)}
+                    disabled={deletingId === a.id}
+                    className="shrink-0 text-xs font-bold text-pen hover:underline disabled:opacity-50"
                   >
-                    Delete
+                    {deletingId === a.id ? 'Deleting…' : 'Delete'}
                   </button>
                 </li>
               ))}

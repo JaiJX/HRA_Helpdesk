@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router-dom'
+import AfterSignIn from './auth/AfterSignIn'
 import RequireAdmin from './auth/RequireAdmin'
 import Layout from './components/Layout'
 import AdminPage from './Pages/AdminPage'
@@ -15,6 +16,7 @@ function App() {
         <Route path="articles" element={<ArticlesPage />} />
         <Route path="articles/:slug" element={<ArticlePage />} />
         <Route path="login/*" element={<LoginPage />} />
+        <Route path="signed-in" element={<AfterSignIn />} />
         <Route path="admin" element={<RequireAdmin><AdminPage /></RequireAdmin>} />
         <Route path="*" element={<ArticlesPage />} />
       </Route>

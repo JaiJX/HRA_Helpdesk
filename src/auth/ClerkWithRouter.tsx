@@ -52,6 +52,10 @@ export default function ClerkWithRouter({ children }: { children: ReactNode }) {
   return (
     <ClerkProvider
       publishableKey={PUBLISHABLE_KEY}
+      signInUrl="/login"
+      // Every sign-in (header modal or /login) ends on /signed-in, which sends admins to /admin.
+      signInForceRedirectUrl="/signed-in"
+      signUpForceRedirectUrl="/signed-in"
       afterSignOutUrl="/"
       appearance={{ variables: clerkVariables[theme] }}
       routerPush={(to) => navigate(to)}
