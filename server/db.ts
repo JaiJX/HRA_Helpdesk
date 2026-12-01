@@ -1,24 +1,15 @@
-import { config } from "dotenv";
-config({ path: ".env" });
-import { Pool } from "pg";
+import { neon } from "@neondatabase/serverless";
 
-// Neon Postgres. The API server is long-running, so it talks to Neon's pooled
-// (PgBouncer) endpoint; the direct URL is the fallback.
-const rawUrl = process.env.DATABASE_URL_POOLED ?? process.env.DATABASE_URL;
-if (!rawUrl) throw new Error("DATABASE_URL (or DATABASE_URL_POOLED) is not set — add your Neon connection string to .env");
-// Neon's strings use sslmode=require, which pg treats as verify-full but warns about; say verify-full explicitly
-const connectionString = rawUrl.replace("sslmode=require", "sslmode=verify-full");
+// Neon over HTTP: each query is one stateless request, which suits Cloudflare Workers
+// (no connections survive between requests there) and works the same from Node scripts.
+// process.env comes from Worker secrets/vars on Cloudflare, or from .env via dotenv in scripts.
+const url = process.env.DATABASE_URL ?? process.env.DATABASE_URL_POOLED;
+if (!url) throw new Error("DATABASE_URL is not set — add your Neon connection string to .env (local) or as a Worker secret");
 
-export const pool = new Pool({
-    connectionString,
-    ssl: true, // Neon requires TLS and serves a valid certificate, so keep verification on
-    max: 10,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 10_000, // allows for Neon waking a suspended compute
-});
+const sql = neon(url);
 
-// Neon closes idle connections when the compute scales to zero; log it instead of crashing the process
-pool.on("error", (err) => console.error("Postgres pool error:", err.message));
+// Runs a parameterised query and returns the rows, like pg's pool.query(...).rows.
+const query = <T>(text: string, params: unknown[] = []) => sql.query(text, params) as Promise<T[]>;
 
 export type Article = {
     id: string;
@@ -59,17 +50,17 @@ export function toArticle(r: Article) {
 }
 
 export async function initDb() {
-    await pool.query(
+    await query(
         "CREATE TABLE IF NOT EXISTS articles (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), slug TEXT UNIQUE, title TEXT NOT NULL, summary TEXT, category TEXT NOT NULL DEFAULT 'General', body TEXT, file_key TEXT, file_name TEXT, file_type TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
     );
     // upgrades a table created by the older version of this file
-    await pool.query(
+    await query(
         "ALTER TABLE articles ADD COLUMN IF NOT EXISTS slug TEXT UNIQUE, ADD COLUMN IF NOT EXISTS summary TEXT, ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'General'"
     );
 }
 
 export async function getArticle(id: string) {
-    const { rows } = await pool.query<Article>(
+    const rows = await query<Article>(
         "SELECT * FROM articles WHERE id = $1",
         [id]
     );
@@ -77,7 +68,7 @@ export async function getArticle(id: string) {
 }
 
 export async function getArticleBySlug(slug: string) {
-    const { rows } = await pool.query<Article>(
+    const rows = await query<Article>(
         "SELECT * FROM articles WHERE slug = $1",
         [slug]
     );
@@ -85,14 +76,14 @@ export async function getArticleBySlug(slug: string) {
 }
 
 export async function listArticles() {
-    const { rows } = await pool.query<Article>(
+    const rows = await query<Article>(
         "SELECT * FROM articles ORDER BY updated_at DESC"
     );
     return rows;
 }
 
 export async function searchArticles(q: string) {
-    const { rows } = await pool.query<Article>(
+    const rows = await query<Article>(
         "SELECT * FROM articles WHERE title ILIKE $1 OR summary ILIKE $1 OR category ILIKE $1 OR body ILIKE $1 ORDER BY updated_at DESC LIMIT 50",
         [`%${q}%`]
     );
@@ -100,7 +91,7 @@ export async function searchArticles(q: string) {
 }
 
 export async function createArticle(a: ArticleInput) {
-    const { rows } = await pool.query<Article>(
+    const rows = await query<Article>(
         "INSERT INTO articles (title, slug, summary, category, body, file_key, file_name, file_type) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *",
         [a.title, a.slug, a.summary ?? null, a.category ?? "General", a.body ?? "", a.file?.key ?? null, a.file?.name ?? null, a.file?.type ?? null]
     );
@@ -108,7 +99,7 @@ export async function createArticle(a: ArticleInput) {
 }
 
 export async function updateArticle(id: string, a: ArticleInput) {
-    const { rows } = await pool.query<Article>(
+    const rows = await query<Article>(
         "UPDATE articles SET title = $2, slug = $3, summary = $4, category = $5, body = $6, file_key = COALESCE($7, file_key), file_name = COALESCE($8, file_name), file_type = COALESCE($9, file_type), updated_at = now() WHERE id = $1 RETURNING *",
         [id, a.title, a.slug, a.summary ?? null, a.category ?? "General", a.body ?? "", a.file?.key ?? null, a.file?.name ?? null, a.file?.type ?? null]
     );
@@ -116,7 +107,7 @@ export async function updateArticle(id: string, a: ArticleInput) {
 }
 
 export async function deleteArticle(id: string) {
-    const { rows } = await pool.query<Article>(
+    const rows = await query<Article>(
         "DELETE FROM articles WHERE id = $1 RETURNING *",
         [id]
     );

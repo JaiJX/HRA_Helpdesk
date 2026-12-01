@@ -1,6 +1,7 @@
 // Adds sample help-desk articles to the database. Safe to re-run: articles whose slug already exists are skipped.
 // Usage: npm run seed
-import { initDb, createArticle, getArticleBySlug, pool, type ArticleInput } from "../server/db.ts";
+import "dotenv/config"; // must load before db.ts reads DATABASE_URL
+import { initDb, createArticle, getArticleBySlug, type ArticleInput } from "../server/db.ts";
 
 const articles: ArticleInput[] = [
     {
@@ -169,6 +170,4 @@ async function main() {
     console.log(`\n${added} added, ${articles.length - added} skipped`);
 }
 
-main()
-    .catch((e) => { console.error(e); process.exitCode = 1; })
-    .finally(() => pool.end());
+main().catch((e) => { console.error(e); process.exitCode = 1; });

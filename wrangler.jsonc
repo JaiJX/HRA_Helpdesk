@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hra",
+  "main": "./server/worker.ts",
+  "compatibility_date": "2025-11-01",
+  // Node APIs for Express, and process.env filled from vars/secrets
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    // React Router owns page paths, so unknown paths get index.html
+    "not_found_handling": "single-page-application",
+    // Only the API runs the Worker; everything else is served straight from the built site
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": { "enabled": true }
+}

@@ -1,8 +1,9 @@
 import type { Article } from '../data/articles'
 import { inlineText, mdToJson } from './jsonconverter'
 
-// The Express server serves the API under /api: same origin in production builds, port 3000 in dev.
-const API = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? '/api' : 'http://localhost:3000/api')
+// The API is under /api on the same origin (the Cloudflare Worker, also run by `vite dev`).
+// Set VITE_API_URL to point elsewhere, e.g. http://localhost:3000/api for `npm run server`.
+const API = import.meta.env.VITE_API_URL ?? '/api'
 
 /** An article as the API server returns it (the output of toArticle in server/db.ts). */
 export type ServerArticle = {
