@@ -1,7 +1,8 @@
 import type { Article } from '../data/articles'
 import { inlineText, mdToJson } from './jsonconverter'
 
-const API = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
+// The Express server serves the API under /api: same origin in production builds, port 3000 in dev.
+const API = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? '/api' : 'http://localhost:3000/api')
 
 /** An article as the API server returns it (the output of toArticle in server/db.ts). */
 export type ServerArticle = {
@@ -68,4 +69,18 @@ export function toArticle(s: ServerArticle): Article {
     body: s.body,
     updatedAt: s.updatedAt,
   }
+}
+
+export type ChatMessage = { role: 'user' | 'assistant'; content: string }
+
+/** Sends the conversation to the helpdesk assistant (POST /chat on the API server) and returns its reply. */
+export async function sendChat(messages: ChatMessage[], signal?: AbortSignal): Promise<string> {
+  const r = await fetch(`${API}/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages }),
+    signal,
+  })
+  if (!r.ok) throw new Error(`Chat failed: ${r.status}`)
+  return (await r.json()).reply
 }

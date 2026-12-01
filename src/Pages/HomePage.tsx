@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import ArticleRow from '../components/ArticleRow'
+import ChatWidget from '../components/ChatWidget'
 import { useArticles } from '../data/articles'
 import { categoriesOf, searchArticles } from '../data/search'
 
@@ -114,6 +115,8 @@ export default function HomePage() {
           Open a ticket
         </a>
       </section>
+
+      <ChatWidget />
     </main>
   )
 }
