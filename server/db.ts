@@ -3,13 +3,19 @@ import { neon } from "@neondatabase/serverless";
 // Neon over HTTP: each query is one stateless request, which suits Cloudflare Workers
 // (no connections survive between requests there) and works the same from Node scripts.
 // process.env comes from Worker secrets/vars on Cloudflare, or from .env via dotenv in scripts.
-const url = process.env.DATABASE_URL ?? process.env.DATABASE_URL_POOLED;
-if (!url) throw new Error("DATABASE_URL is not set — add your Neon connection string to .env (local) or as a Worker secret");
+// The client is created on the first query, not at import: Cloudflare loads the Worker while
+// validating a deploy, and a missing env value must not stop it from starting.
+let sql: ReturnType<typeof neon> | undefined;
 
-const sql = neon(url);
+function client() {
+    if (sql) return sql;
+    const url = process.env.DATABASE_URL ?? process.env.DATABASE_URL_POOLED;
+    if (!url) throw new Error("DATABASE_URL is not set — add your Neon connection string to .env (local) or as a Worker secret");
+    return (sql = neon(url));
+}
 
 // Runs a parameterised query and returns the rows, like pg's pool.query(...).rows.
-const query = <T>(text: string, params: unknown[] = []) => sql.query(text, params) as Promise<T[]>;
+const query = <T>(text: string, params: unknown[] = []) => client().query(text, params) as Promise<T[]>;
 
 export type Article = {
     id: string;

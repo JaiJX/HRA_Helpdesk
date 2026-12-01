@@ -11,5 +11,7 @@
     // Only the API runs the Worker; everything else is served straight from the built site
     "run_worker_first": ["/api/*"]
   },
+  // Don't wipe plain-text variables set in the dashboard on each deploy
+  "keep_vars": true,
   "observability": { "enabled": true }
 }
