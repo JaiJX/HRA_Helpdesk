@@ -162,10 +162,10 @@ tests/              Markdown converter tests
 
 | File | State |
 | --- | --- |
-| `server/index.ts` | Express API: `GET /articles?q=`, `GET /articles/:slugOrId`, `POST /articles`, `PUT /articles/:id`, `DELETE /articles/:id`. Responses use `toArticle` from `db.ts`. No auth yet |
+| `server/index.ts` | Express server: serves `dist/` and the API under `/api`: `GET /api/articles?q=`, `GET /api/articles/:slugOrId`, `POST /api/articles`, `PUT /api/articles/:id`, `DELETE /api/articles/:id`, `POST /api/chat`. Responses use `toArticle` from `db.ts`. No auth yet |
 | `server/db.ts` | Postgres queries; creates and upgrades the `articles` table on startup |
 | `server/s3.ts` | Storage helpers, not used by the API yet; the endpoint is hard-coded to LocalStack |
-| `src/Utlis/api.ts` | API client (`VITE_API_URL`, default `http://localhost:3000`). The Articles page and article view use it, and fall back to locally published articles when the server can't be reached |
+| `src/Utlis/api.ts` | API client (`VITE_API_URL`, default `http://localhost:3000/api` in dev, `/api` in builds). The Articles page and article view use it, and fall back to locally published articles when the server can't be reached |
 
 </details>
 
@@ -186,3 +186,16 @@ These are for the unfinished backend, and the site runs without them. Keep real 
 | `AWS_REGION` | S3 region |
 
 </details>
+
+## Sharing it with ngrok
+
+`npm run server` serves the built site and the API (under `/api`) on port 3000, so one ngrok tunnel covers the whole app.
+
+```bash
+npm run build          # build the site into dist/
+npm run server         # site + API on http://localhost:3000
+ngrok http 3000        # prints a public https://….ngrok-free.app URL
+```
+
+- The API has no auth yet: anyone with the ngrok URL can create, edit and delete articles and use the chat (billed to `RADIUM_API_KEY`). Stop the tunnel when you're done.
+- After front-end changes, run `npm run build` again and refresh.

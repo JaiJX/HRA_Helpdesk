@@ -1,5 +1,8 @@
+import * as Sentry from "@sentry/node";
 import cors from "cors";
 import express, { type ErrorRequestHandler } from "express";
+import { fileURLToPath } from "node:url";
+import * as chat from "./chat.ts";
 import * as db from "./db.ts";
 
 const PORT = Number(process.env.PORT ?? 3000);
@@ -40,26 +43,29 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: "2mb" }));
 
-app.get("/articles", async (req, res) => {
+// The API lives under /api because /articles is also a page route in the React app.
+const api = express.Router();
+
+api.get("/articles", async (req, res) => {
     const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
     const rows = q ? await db.searchArticles(q) : await db.listArticles();
     res.json(rows.map(db.toArticle));
 });
 
-app.get("/articles/:key", async (req, res) => {
+api.get("/articles/:key", async (req, res) => {
     const row = await findArticle(req.params.key);
     if (!row) return void res.status(404).json({ error: "Article not found" });
     res.json(db.toArticle(row));
 });
 
-app.post("/articles", async (req, res) => {
+api.post("/articles", async (req, res) => {
     const input = readInput(req.body);
     if (typeof input === "string") return void res.status(400).json({ error: input });
     const row = await withFreeSlug(input, db.createArticle);
     res.status(201).json(db.toArticle(row));
 });
 
-app.put("/articles/:id", async (req, res) => {
+api.put("/articles/:id", async (req, res) => {
     if (!UUID.test(req.params.id)) return void res.status(404).json({ error: "Article not found" });
     const input = readInput(req.body);
     if (typeof input === "string") return void res.status(400).json({ error: input });
@@ -68,11 +74,36 @@ app.put("/articles/:id", async (req, res) => {
     res.json(db.toArticle(row));
 });
 
-app.delete("/articles/:id", async (req, res) => {
+api.delete("/articles/:id", async (req, res) => {
     const row = UUID.test(req.params.id) ? await db.deleteArticle(req.params.id) : undefined;
     if (!row) return void res.status(404).json({ error: "Article not found" });
     res.status(204).end();
 });
+
+api.post("/chat", async (req, res) => {
+    const messages = chat.readMessages(req.body);
+    if (typeof messages === "string") return void res.status(400).json({ error: messages });
+    res.json({ reply: await chat.reply(messages) });
+});
+
+// TEMPORARY: proves errors reach Sentry. Remove once verified.
+api.get("/sentry-test-error", () => {
+    throw new Error(`Sentry test error (server) ${Date.now()}`);
+});
+
+api.use((_req, res) => void res.status(404).json({ error: "Not found" }));
+app.use("/api", api);
+
+// Serves the built site (npm run build) too, so one port, and one ngrok tunnel, covers the whole app.
+const DIST = fileURLToPath(new URL("../dist", import.meta.url));
+// Vite puts a content hash in these file names, so they can be cached for good.
+app.use("/assets", express.static(`${DIST}/assets`, { immutable: true, maxAge: "1y" }));
+app.use(express.static(DIST));
+// React Router owns every other path; unknown paths get the app shell.
+app.get("/{*path}", (_req, res, next) => res.sendFile(`${DIST}/index.html`, (err) => err && next()));
+
+// Reports 5xx errors to Sentry, then hands them on to onError. Must come after the routes.
+Sentry.setupExpressErrorHandler(app);
 
 // Express recognises an error handler by its four parameters, so _next must stay.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -83,4 +114,4 @@ const onError: ErrorRequestHandler = (err, _req, res, _next) => {
 app.use(onError);
 
 await db.initDb();
-app.listen(PORT, () => console.log(`API listening on http://localhost:${PORT}`));
+app.listen(PORT, () => console.log(`Site and API on http://localhost:${PORT} (API under /api)`));

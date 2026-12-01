@@ -2,7 +2,23 @@ import { config } from "dotenv";
 config({ path: ".env" });
 import { Pool } from "pg";
 
-export const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false }});
+// Neon Postgres. The API server is long-running, so it talks to Neon's pooled
+// (PgBouncer) endpoint; the direct URL is the fallback.
+const rawUrl = process.env.DATABASE_URL_POOLED ?? process.env.DATABASE_URL;
+if (!rawUrl) throw new Error("DATABASE_URL (or DATABASE_URL_POOLED) is not set — add your Neon connection string to .env");
+// Neon's strings use sslmode=require, which pg treats as verify-full but warns about; say verify-full explicitly
+const connectionString = rawUrl.replace("sslmode=require", "sslmode=verify-full");
+
+export const pool = new Pool({
+    connectionString,
+    ssl: true, // Neon requires TLS and serves a valid certificate, so keep verification on
+    max: 10,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000, // allows for Neon waking a suspended compute
+});
+
+// Neon closes idle connections when the compute scales to zero; log it instead of crashing the process
+pool.on("error", (err) => console.error("Postgres pool error:", err.message));
 
 export type Article = {
     id: string;
